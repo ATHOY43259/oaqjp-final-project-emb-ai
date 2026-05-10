@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Emotion Detector</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      padding: 2.5rem 2rem;
+      width: 100%;
+      max-width: 640px;
+    }
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 600;
+      color: #1a1a2e;
+      margin-bottom: 0.4rem;
+    }
+    p.subtitle {
+      color: #6b7280;
+      font-size: 0.95rem;
+      margin-bottom: 1.8rem;
+    }
+    textarea {
+      width: 100%;
+      padding: 0.85rem 1rem;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 10px;
+      font-size: 1rem;
+      resize: vertical;
+      min-height: 110px;
+      outline: none;
+      transition: border-color 0.2s;
+      color: #111;
+    }
+    textarea:focus { border-color: #6366f1; }
+    button {
+      margin-top: 1rem;
+      width: 100%;
+      padding: 0.85rem;
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: #4f46e5; }
+    #result {
+      margin-top: 1.5rem;
+      padding: 1rem 1.25rem;
+      background: #f9fafb;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      color: #374151;
+      display: none;
+      line-height: 1.6;
+    }
+    #result.error { border-color: #fca5a5; background: #fff5f5; color: #b91c1c; }
+    .emotion-bars { margin-top: 1rem; }
+    .emotion-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+    }
+    .emotion-label { width: 70px; color: #6b7280; text-transform: capitalize; }
+    .bar-bg { flex: 1; background: #e5e7eb; border-radius: 99px; height: 10px; }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width 0.5s ease; }
+    .bar-anger  { background: #ef4444; }
+    .bar-disgust{ background: #a855f7; }
+    .bar-fear   { background: #f59e0b; }
+    .bar-joy    { background: #22c55e; }
+    .bar-sadness{ background: #3b82f6; }
+    .score { width: 38px; text-align: right; color: #374151; font-weight: 500; }
+    .dominant-tag {
+      display: inline-block;
+      margin-top: 0.75rem;
+      padding: 4px 14px;
+      border-radius: 99px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: #ede9fe;
+      color: #6d28d9;
+    }
+    .loading { color: #9ca3af; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🧠 Emotion Detector</h1>
+    <p class="subtitle">Powered by Watson NLP — Enter any text to analyze its emotional tone.</p>
+    <textarea id="textInput" placeholder="Type something like: I am so happy today!"></textarea>
+    <button onclick="analyzeEmotion()">Run Sentiment Analysis</button>
+    <div id="result"></div>
+  </div>
+
+  <script>
+    async function analyzeEmotion() {
+      const text = document.getElementById('textInput').value.trim();
+      const resultDiv = document.getElementById('result');
+
+      if (!text) {
+        resultDiv.style.display = 'block';
+        resultDiv.className = 'error';
+        resultDiv.innerHTML = '⚠️ Please enter some text before analyzing.';
+        return;
+      }
+
+      resultDiv.style.display = 'block';
+      resultDiv.className = '';
+      resultDiv.innerHTML = '<span class="loading">Analyzing emotions...</span>';
+
+      try {
+        const response = await fetch(`/emotionDetector?textToAnalyze=${encodeURIComponent(text)}`);
+        const data = await response.text();
+
+        if (data === 'Invalid text! Please try again.') {
+          resultDiv.className = 'error';
+          resultDiv.innerHTML = '⚠️ ' + data;
+          return;
+        }
+
+        const emotions = parseEmotions(data);
+        resultDiv.className = '';
+        resultDiv.innerHTML = renderResult(emotions, data);
+      } catch (err) {
+        resultDiv.className = 'error';
+        resultDiv.innerHTML = '⚠️ Error connecting to server. Please try again.';
+      }
+    }
+
+    function parseEmotions(text) {
+      const keys = ['anger','disgust','fear','joy','sadness'];
+      const emotions = {};
+      keys.forEach(k => {
+        const match = text.match(new RegExp(`'${k}': ([\\d.]+)`));
+        if (match) emotions[k] = parseFloat(match[1]);
+      });
+      const domMatch = text.match(/dominant emotion is (\w+)/);
+      emotions.dominant = domMatch ? domMatch[1] : '';
+      return emotions;
+    }
+
+    function renderResult(emotions, rawText) {
+      const keys = ['anger','disgust','fear','joy','sadness'];
+      const bars = keys.map(k => `
+        <div class="emotion-row">
+          <span class="emotion-label">${k}</span>
+          <div class="bar-bg">
+            <div class="bar-fill bar-${k}" style="width:${((emotions[k]||0)*100).toFixed(1)}%"></div>
+          </div>
+          <span class="score">${((emotions[k]||0)*100).toFixed(1)}%</span>
+        </div>`).join('');
+      return `
+        <div style="font-size:0.9rem;color:#6b7280;margin-bottom:0.75rem">${rawText}</div>
+        <div class="emotion-bars">${bars}</div>
+        <div><span class="dominant-tag">✨ Dominant: ${emotions.dominant}</span></div>`;
+    }
+
+    document.getElementById('textInput').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' && e.ctrlKey) analyzeEmotion();
+    });
+  </script>
+</body>
+</html>
